@@ -51,7 +51,7 @@ The API fetches data from three configurable external sources:
 
 **Channel 2 (Jukebox)**: Uses jukebox API for now-playing data
 
-**Channel clash**: Remote back to back server (repo `chuntfm/clash`). It has no streams and no now-playing data. The server reports its source slots through the slots endpoints.
+**Channel clash**: Remote back to back server (repo `chuntfm/chuntfm-clash`). It has no streams and no now-playing data. The server reports its source slots through the slots endpoints.
 
 ### Slots
 
