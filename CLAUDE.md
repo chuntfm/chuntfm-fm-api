@@ -51,6 +51,15 @@ The API fetches data from three configurable external sources:
 
 **Channel 2 (Jukebox)**: Uses jukebox API for now-playing data
 
+**Channel clash**: Remote back to back server (repo `chuntfm/clash`). It has no streams and no now-playing data. The server reports its source slots through the slots endpoints.
+
+### Slots
+
+- `POST /channels/{id}/slots`: a streaming server reports where sources connect (`host`, optional `ip`, `port`, `user`) and its `slots` (`mount`, `live`, `listen_url`). The body must carry `keyword` equal to `WEBHOOK_KEYWORD`. Only these fields are stored, anything else in the body is dropped.
+- `GET /channels/{id}/slots`: returns the last report plus `updated_at` and `stale`. `stale` is true when the report is older than `SLOTS_STALE_SECONDS` (default 30) or when there was none.
+- Reports are kept per channel in `SLOTS_STATE_FILE`, written by rename so that the gunicorn workers never read a partial file.
+- `SLOTS_STATE_FILE` and `SLOTS_STALE_SECONDS` must exist in `config.py`.
+
 ### Key Design Decisions
 
 - **Raw data passthrough**: `/now-playing` endpoints return unmodified API responses (list/dict) rather than forcing through Pydantic models
