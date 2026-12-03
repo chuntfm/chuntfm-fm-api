@@ -10,6 +10,10 @@ WEBHOOK_START_KEY = os.getenv("WEBHOOK_START_KEY", "start")
 WEBHOOK_STOP_KEY = os.getenv("WEBHOOK_STOP_KEY", "stop")
 LIVE_STATE_FILE = os.getenv("LIVE_STATE_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "live_state.json"))
 
+# Source slots reported by a streaming server (channel "clash")
+SLOTS_STATE_FILE = os.getenv("SLOTS_STATE_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "slots_state.json"))
+SLOTS_STALE_SECONDS = int(os.getenv("SLOTS_STALE_SECONDS", "30"))
+
 # Production Settings
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
@@ -58,5 +62,11 @@ FM_CHANNELS = {
                 }
             ],
             "jukebox_mode": True
+        },
+        "clash": {
+            "id": "clash",
+            "name": "ChuntFM Clash",
+            "description": "Remote back to back",
+            "streams": []
         }
     }

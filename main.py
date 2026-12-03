@@ -29,6 +29,8 @@ except ImportError:
     WEBHOOK_START_KEY = os.getenv("WEBHOOK_START_KEY", "connection_start")
     WEBHOOK_STOP_KEY = os.getenv("WEBHOOK_STOP_KEY", "connection_stop")
     LIVE_STATE_FILE = os.getenv("LIVE_STATE_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "live_state.json"))
+    SLOTS_STATE_FILE = os.getenv("SLOTS_STATE_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "slots_state.json"))
+    SLOTS_STALE_SECONDS = int(os.getenv("SLOTS_STALE_SECONDS", "30"))
 
 
 app = FastAPI(
@@ -82,6 +84,42 @@ class RestreamInfo(BaseModel):
     target_channels: List[int] = []
     current_item: Optional[NowPlayingItem] = None
     is_active: bool = False
+
+class SlotItem(BaseModel):
+    mount: str
+    live: bool
+    listen_url: Optional[str] = None
+
+class SlotsUpdate(BaseModel):
+    keyword: str
+    host: str
+    ip: Optional[str] = None
+    port: int
+    user: str
+    slots: List[SlotItem]
+
+class SlotsResponse(BaseModel):
+    host: Optional[str] = None
+    ip: Optional[str] = None
+    port: Optional[int] = None
+    user: Optional[str] = None
+    slots: List[SlotItem] = []
+    updated_at: Optional[str] = None
+    stale: bool = True
+
+def _read_slots_state() -> Dict[str, Any]:
+    try:
+        with open(SLOTS_STATE_FILE, "r") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+def _write_slots_state(state: Dict[str, Any]):
+    """Write to a temporary file and rename it, so readers never see a partial file."""
+    tmp_path = f"{SLOTS_STATE_FILE}.{os.getpid()}.tmp"
+    with open(tmp_path, "w") as f:
+        json.dump(state, f)
+    os.replace(tmp_path, SLOTS_STATE_FILE)
 
 def _read_live_state() -> Dict[str, bool]:
     try:
@@ -365,6 +403,41 @@ async def post_channel_live(channel_id: Union[int, str], body: Dict[str, Any]):
         raise HTTPException(status_code=400, detail="Invalid action")
     _write_live_state(state)
     return {"live": state[str(channel_id)]}
+
+@router.get("/channels/{channel_id}/slots", response_model=SlotsResponse)
+async def get_channel_slots(channel_id: Union[int, str]):
+    """
+    Get the source slots of a channel as last reported by its streaming server.
+
+    Returns:
+        host, ip, port, user: where sources connect
+        slots: one item per slot with its mount, live flag and listen URL
+        updated_at: UTC time of the last report, null if there was none
+        stale: True if the last report is older than SLOTS_STALE_SECONDS
+    """
+    channel_id = normalize_channel_id(channel_id)
+    if channel_id not in FM_CHANNELS:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    entry = _read_slots_state().get(str(channel_id))
+    if not entry:
+        return SlotsResponse()
+    updated_at = parser.parse(entry["updated_at"])
+    age = (datetime.now(timezone.utc) - updated_at).total_seconds()
+    return SlotsResponse(**entry["data"], updated_at=entry["updated_at"], stale=age > SLOTS_STALE_SECONDS)
+
+@router.post("/channels/{channel_id}/slots", response_model=SlotsResponse)
+async def post_channel_slots(channel_id: Union[int, str], body: SlotsUpdate):
+    channel_id = normalize_channel_id(channel_id)
+    if channel_id not in FM_CHANNELS:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    if body.keyword != WEBHOOK_KEYWORD:
+        raise HTTPException(status_code=403, detail="Invalid keyword")
+    data = body.model_dump(exclude={"keyword"})
+    updated_at = datetime.now(timezone.utc).isoformat()
+    state = _read_slots_state()
+    state[str(channel_id)] = {"updated_at": updated_at, "data": data}
+    _write_slots_state(state)
+    return SlotsResponse(**data, updated_at=updated_at, stale=False)
 
 app.include_router(router, prefix=API_PREFIX)
 
